@@ -9,7 +9,7 @@ describe("content-addressed setup build reuse", () => {
   it("reuses only a successful build with unchanged source, lock and Node version", async () => {
     const root = makeTempDir("zura-setup-cache-");
     for (const directory of ["src", "scripts", "dist/resources"]) mkdirSync(join(root, directory), { recursive: true });
-    for (const file of ["package.json", "package-lock.json", "tsconfig.json", "src/index.ts", "scripts/build.mjs", "dist/index.js", "dist/resources/adobe-uxp-coverage.json"]) writeFileSync(join(root, file), "{}");
+    for (const file of ["package.json", "package-lock.json", "tsconfig.json", "src/index.ts", "scripts/build.mjs", "dist/index.js", "dist/http-server.js", "dist/resources/adobe-uxp-coverage.json"]) writeFileSync(join(root, file), "{}");
     const first = await getSetupBuildState(root, "24.14.0");
     expect(first.reusable).toBe(false);
     writeFileSync(join(root, ".zura-build-state.json"), JSON.stringify(first));

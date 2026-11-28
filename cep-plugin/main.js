@@ -103,6 +103,8 @@ var bridgeDirectorySecurity = MCPBridgeDirectorySecurity.createBridgeDirectorySe
   childProcess: childProcess,
   Buffer: Buffer,
 });
+var localMcp = createZuraLocalMcp("com.mcp.premiere.bridge.headless", "PREMIERE_TEMP_DIR", nodeRequire, bridgeDirectorySecurity);
+
 function defaultBridgeDirectory() {
   try {
     var nodeProcess = nodeRequire("process");
@@ -369,6 +371,7 @@ function startBridge() {
   }
   bridgeRunning = true;
   startBridgeHeartbeat();
+  localMcp.start(tempDir);
   setStatus("connected", "Bridge is running");
   log("Connector started and ready for safe checks.", "ok");
 
@@ -384,6 +387,7 @@ function startBridge() {
 
 function stopBridge() {
   bridgeRunning = false;
+  localMcp.stop();
   writeBridgeHeartbeat();
   stopBridgeHeartbeat();
   if (pollInterval) clearInterval(pollInterval);

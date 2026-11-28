@@ -37,6 +37,7 @@ function fixture() {
     const [command, ...args] = process.argv.slice(2);
     appendFileSync(process.env.MOCK_LOG, JSON.stringify({ command, args }) + "\\n");
     if (process.env.MOCK_FAILURE === command + ":" + args[0] ||
+        (process.env.MOCK_FAILURE === "register" && args[0].endsWith("register-adobe-mcp.mjs")) ||
         process.env.MOCK_FAILURE === args[1]) process.exit(9);
     if (command === "npm" && args[0] === "ci") {
       mkdirSync("node_modules", {recursive:true});
@@ -45,6 +46,7 @@ function fixture() {
     if (command === "npm" && args[0] === "run") {
       mkdirSync("dist/resources", {recursive:true});
       writeFileSync("dist/index.js", "// built");
+      writeFileSync("dist/http-server.js", "// built HTTP");
       writeFileSync("dist/resources/adobe-uxp-coverage.json", "{}");
     }
     if (command === "npm" && args[0] === "install" && !process.env.MOCK_MISSING_ENTRYPOINT) {
@@ -130,7 +132,7 @@ describe.skipIf(!bash)("macOS source setup", () => {
     const commands = setup.commands();
     expect(commands.map(call => [call.command, call.args[0]])).toEqual([
       ["npm", "ci"], ["npm", "run"], ["npm", "install"],
-      ["node", expect.any(String)], ["node", expect.any(String)], ["node", expect.any(String)], ["codex", "mcp"],
+      ["node", expect.any(String)], ["node", expect.any(String)], ["node", expect.any(String)], ["node", expect.stringContaining("register-adobe-mcp.mjs")],
     ]);
     expect(commands[1].args).toEqual(["run", "build"]);
     expect(commands[2].args.slice(0, 3)).toEqual(["install", "--global", "--prefix"]);
@@ -140,22 +142,29 @@ describe.skipIf(!bash)("macOS source setup", () => {
     expect(commands[3].args[1]).toBe("--setup");
     expect(commands[4].args[1]).toBe("--install-cep");
     expect(commands[5].args[1]).toBe("--diagnose-cep");
-    expect(commands[6].args.slice(0, 4)).toEqual(["mcp", "add", "zura-premiere-mcp", "--"]);
-    expect(resolve(commands[6].args[4])).toBe(join(setup.bin, "node"));
-    expect(resolve(commands[6].args[5])).toBe(setup.entrypoint);
+    expect(resolve(commands[6].args[1])).toBe(resolve(setup.entrypoint, "../http-server.js"));
+    expect(commands[6].args[2]).toBe("standalone");
     expect(readFileSync(join(setup.prefix, "source-root.txt"), "utf8").trim()).toBe(shellPath(setup.checkout));
     const runtime = JSON.parse(readFileSync(join(setup.prefix, "runtime.json"), "utf8"));
     expect(resolve(runtime.entrypoint)).toBe(setup.entrypoint);
     expect(resolve(runtime.node)).toBe(join(setup.bin, "node"));
   });
 
-  it.each(["--skip-codex", "--plugin-managed"])("leaves client registration unchanged with %s", option => {
+  it("leaves client registration unchanged with --skip-codex", () => {
     const setup = fixture();
     rmSync(join(setup.bin, "codex"));
-    const result = setup.run([option]);
+    const result = setup.run(["--skip-codex"]);
     expect(result.status, result.output).toBe(0);
     expect(setup.commands().some(call => call.command === "codex")).toBe(false);
     expect(setup.commands().at(-1)?.args.slice(1)).toEqual(["--print-client-config", "codex"]);
+  });
+
+  it("registers the same endpoint with the compact reels tool pack", () => {
+    const setup = fixture();
+    const result = setup.run(["--plugin-managed"]);
+    expect(result.status, result.output).toBe(0);
+    expect(setup.commands().at(-1)?.args[2]).toBe("reels");
+    expect(setup.commands().at(-1)?.args[0]).toContain("register-adobe-mcp.mjs");
   });
 
   it.each(["18.20.0", "20.18.3"])("rejects Node %s before installing anything", version => {
@@ -186,13 +195,13 @@ describe.skipIf(!bash)("macOS source setup", () => {
     expect(setup.commands()).toEqual([]);
   });
 
-  it.each(["npm:ci", "npm:run", "npm:install", "--install-cep", "--diagnose-cep", "codex:mcp"])("stops and does not record a successful install when %s fails", failure => {
+  it.each(["npm:ci", "npm:run", "npm:install", "--install-cep", "--diagnose-cep", "register"])("stops and does not record a successful install when %s fails", failure => {
     const setup = fixture();
     const result = setup.run([], { MOCK_FAILURE: failure });
     expect(result.status).toBe(9);
     expect(result.output).not.toContain("are installed.");
     expect(existsSync(join(setup.prefix, "source-root.txt"))).toBe(false);
-    if (failure !== "codex:mcp") expect(setup.commands().some(call => call.command === "codex")).toBe(false);
+    if (failure !== "register") expect(setup.commands().some(call => call.command === "codex")).toBe(false);
   });
 
   it("fails before installing the panel if npm leaves no server entrypoint", () => {

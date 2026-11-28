@@ -46,7 +46,7 @@ describe("CEP installation metadata", () => {
     expect(installer).toContain("artifacts\\MCPBridgeCEP.zxp");
     expect(installer).toContain('ExtensionBundleVersion="');
     expect(installer).toContain("signedPackageMatchesRelease");
-    expect(installer).toContain("embedded connector version does not match package version");
+    expect(installer).toContain("embedded connector is missing the current version or lifecycle launcher");
     expect(installer).toContain("Signature verification failed");
   });
 

@@ -515,6 +515,11 @@ function panelHarness(
     "utf8",
   );
   runInNewContext(securitySource, context, { filename: `${pluginDirectory}/bridge-directory-security.cjs` });
+  if (pluginDirectory === "cep-plugin") {
+    const lifecycleSource = readFileSync(join(root, pluginDirectory, "local-mcp.js"), "utf8");
+    Object.assign(context, { window: { addEventListener() {} } });
+    runInNewContext(lifecycleSource, context, { filename: "cep-plugin/local-mcp.js" });
+  }
   const mainSource = readFileSync(join(root, pluginDirectory, "main.js"), "utf8");
   runInNewContext(mainSource, context, { filename: `${pluginDirectory}/main.js` });
   return { context, elements, timers, writeFileSync, setInterval, localStorage: context.localStorage };

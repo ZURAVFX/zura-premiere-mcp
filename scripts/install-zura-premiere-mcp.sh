@@ -3,13 +3,15 @@ set -euo pipefail
 SECONDS=0
 
 REGISTER_CODEX=true
+CODEX_MODE=standalone
 for arg in "$@"; do
   case "$arg" in
-    --skip-codex|--plugin-managed) REGISTER_CODEX=false ;;
+    --skip-codex) REGISTER_CODEX=false ;;
+    --plugin-managed) CODEX_MODE=reels ;;
     --help|-h)
       echo "Usage: bash INSTALL-ZURA-PREMIERE-MCP.command [--skip-codex|--plugin-managed]"
       echo "Build and install Zura Premiere MCP and its Premiere panel for the current macOS user."
-      echo "--skip-codex / --plugin-managed: leave Codex registration to your client or plugin."
+      echo "--skip-codex: leave registration to another client; --plugin-managed: install the shared Reels endpoint."
       exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
@@ -90,8 +92,7 @@ echo "[4/5] Installing and checking the Premiere panel..."
 
 echo "[5/5] Verifying the local runtime and registration..."
 if [[ "$REGISTER_CODEX" == true ]]; then
-  # Desktop clients need absolute paths because they may not inherit the shell's PATH.
-  codex mcp add zura-premiere-mcp -- "$NODE_EXECUTABLE" "$SERVER_ENTRYPOINT"
+  "$NODE_EXECUTABLE" "$PROJECT_DIR/scripts/register-adobe-mcp.mjs" "$(dirname "$SERVER_ENTRYPOINT")/http-server.js" "$CODEX_MODE"
 else
   echo "Client configuration for this installation:"
   "$NODE_EXECUTABLE" "$SERVER_ENTRYPOINT" --print-client-config codex

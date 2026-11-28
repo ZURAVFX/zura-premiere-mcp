@@ -38,6 +38,7 @@ if ($signedPackage -and (Test-Path -LiteralPath $signedPackage)) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [System.IO.Compression.ZipFile]::OpenRead($signedPackage)
     try {
+      $signedHasLocalMcp = $null -ne ($archive.Entries | Where-Object { $_.FullName -match "(^|/)local-mcp\.js$" } | Select-Object -First 1)
       $manifestEntry = $archive.Entries | Where-Object { $_.FullName -eq "CSXS/manifest.xml" } | Select-Object -First 1
       if (-not $manifestEntry) {
         throw "Signed package does not contain CSXS/manifest.xml"
@@ -54,9 +55,9 @@ if ($signedPackage -and (Test-Path -LiteralPath $signedPackage)) {
       $archive.Dispose()
     }
 
-    $signedPackageMatchesRelease = $signedManifest -match ('ExtensionBundleVersion="' + [regex]::Escape($expectedVersion) + '"')
+    $signedPackageMatchesRelease = $signedHasLocalMcp -and $signedManifest -match ('ExtensionBundleVersion="' + [regex]::Escape($expectedVersion) + '"')
     if (-not $signedPackageMatchesRelease) {
-      Write-Warning "Ignoring artifacts\MCPBridgeCEP.zxp because its embedded connector version does not match package version $expectedVersion."
+      Write-Warning "Ignoring artifacts\MCPBridgeCEP.zxp because the embedded connector is missing the current version or lifecycle launcher."
     }
   }
   catch {
