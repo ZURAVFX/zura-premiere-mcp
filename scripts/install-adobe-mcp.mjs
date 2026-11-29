@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { access, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, normalize } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -105,6 +105,7 @@ export async function installAdobeMcp({
 }) {
   if (!isAbsolute(entrypoint) || !isAbsolute(codexHome)) throw new Error('Zura setup requires absolute runtime and Codex paths.');
   await access(entrypoint);
+  await mkdir(codexHome, { recursive: true, mode: 0o700 });
   ensurePrivateDirectory(directory);
   const settingsPath = join(directory, 'local-mcp.json');
   const settings = await readSettings(settingsPath);
