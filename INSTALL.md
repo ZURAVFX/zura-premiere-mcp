@@ -1,5 +1,7 @@
 # Install Zura Premiere MCP
 
+On Codex, setup uses a shared local connection owned by the Adobe connector. Open the Adobe app before using the tools. When upgrading from an older install, restart Codex once to close its old tool sessions. If setup cannot register the new connection, update Codex and rerun setup.
+
 For an assisted install on either Windows or macOS, copy the [Codex installation prompt in the README](README.md#install-with-codex-mac-or-windows). It checks platform prerequisites and clones the GitHub source before running setup.
 
 With Node.js 20.19 or newer and the Codex CLI available, open a terminal in this repository and use the same command on both platforms:

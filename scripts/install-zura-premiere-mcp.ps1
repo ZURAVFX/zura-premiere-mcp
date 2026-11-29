@@ -187,24 +187,10 @@ Write-Host "[4/5] Installing the Premiere panel..."
 & $node.Source (Join-Path $repoRoot "dist\index.js") --install-cep
 Require-NativeSuccess "Installing the Premiere CEP connector"
 
-$codex = Get-Command codex.cmd -ErrorAction SilentlyContinue
-if (-not $codex) { $codex = Get-Command codex -ErrorAction SilentlyContinue }
-if (-not $codex) { throw "The Codex CLI was not found on PATH, so the local MCP could not be registered." }
-Write-Host "[5/5] Verifying plugin-managed registration..."
-$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE ".codex" }
-$configPath = Join-Path $codexHome "config.toml"
-$configText = if (Test-Path -LiteralPath $configPath) { Get-Content -LiteralPath $configPath -Raw -Encoding UTF8 } else { "" }
-foreach ($name in @("zura-premiere-reels", "premiere-reels", "premiere-pro-leancoderkavy", "premiere-pro-mcp", "zura-premiere-mcp")) {
-  $tablePattern = "(?m)^\s*\[mcp_servers\.(?:`"|')?" + [regex]::Escape($name) + "(?:`"|')?(?:\.|\])"
-  if ($configText -match $tablePattern) {
-    & $codex.Source mcp remove $name
-    Require-NativeSuccess "Removing the '$name' standalone Codex MCP registration"
-  }
-}
-if (-not $PluginManaged) {
-  & $codex.Source mcp add zura-premiere-mcp -- zura-premiere-mcp
-  Require-NativeSuccess "Registering Zura Premiere MCP with Codex"
-}
+Write-Host "[5/5] Registering the Premiere-owned MCP..."
+$mode = if ($PluginManaged) { "reels" } else { "standalone" }
+& $node.Source (Join-Path $repoRoot "scripts/register-adobe-mcp.mjs") (Join-Path $repoRoot "dist/http-server.js") $mode
+Require-NativeSuccess "Registering the Premiere-owned MCP with Codex"
 
 Set-Content -LiteralPath $sourceRecord -Value $repoRoot -Encoding UTF8
 Write-Host ("Setup completed in {0:N1} minutes." -f ((Get-Date) - $setupStarted).TotalMinutes)
@@ -214,7 +200,7 @@ if ($PluginManaged) {
   if ($codexNeedsRestart) {
     Write-Host "Restart Codex once so its MCP process receives the new Node.js PATH, then open a new chat."
   } else {
-    Write-Host "Open a new Codex chat to load the plugin-managed MCP tools."
+    Write-Host "Open Premiere Pro, then open a new Codex chat to load the shared MCP tools."
   }
 } else {
   Write-Host "Zura Premiere MCP is installed. Restart Premiere Pro to load the CEP connector, then start a new Codex chat to load the MCP tools."

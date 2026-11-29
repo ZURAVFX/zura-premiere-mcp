@@ -21,6 +21,7 @@ export async function getSetupBuildState(root, nodeVersion = process.versions.no
   try {
     const previous = JSON.parse(await readFile(join(root, ".zura-build-state.json"), "utf8"));
     await access(join(root, "dist/index.js"));
+    await access(join(root, "dist/http-server.js"));
     await access(join(root, "dist/resources/adobe-uxp-coverage.json"));
     reusable = previous.fingerprint === fingerprint;
   } catch { /* No successful matching build yet. */ }

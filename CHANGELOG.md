@@ -1,3 +1,7 @@
+## [1.28.2]
+
+- Run one Premiere-owned MCP server for Codex and Zura Premiere Reels. Setup migrates existing Codex registrations, and quitting Premiere stops the shared server.
+
 ## [1.28.1] - 2026-11-05
 
 - Route managed updates through the public Zura Premiere Reels plugin and migrate retired OA installations using verified public source. Never execute the retired private updater.

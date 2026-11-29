@@ -32,6 +32,8 @@ import { toNodeHandler } from "@modelcontextprotocol/node";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { createServer, SERVER_VERSION } from "./server.js";
 import { cleanupTempDir, getTempDir } from "./bridge/file-bridge.js";
+import { UxpWebSocketBridge } from "./bridge/uxp-websocket-bridge.js";
+import { readEnvValue } from "./env-config.js";
 import { getTelemetry, telemetryErrorType } from "./telemetry.js";
 import { applyHttpSecurityHeaders } from "./http-security.js";
 import { OAuthResourceServer } from "./oauth-resource-server.js";
@@ -73,12 +75,14 @@ function publicSiteLocation(rawUrl: string): string {
   return `${PUBLIC_SITE_ORIGIN}${url.pathname}${url.search}`;
 }
 
+const panelOwned = process.env.ZURA_CEP_PARENT_PIPE === "1";
 const PORT = parseInt(process.env.PORT ?? "3000", 10);
-const HTTP_HOST = process.env.MCP_HTTP_HOST || "0.0.0.0";
+const HTTP_HOST = panelOwned ? "127.0.0.1" : process.env.MCP_HTTP_HOST || "0.0.0.0";
 let httpAuth: ReturnType<typeof readHttpAuthConfiguration>;
 let admissionSettings: ReturnType<typeof readHttpAdmissionSettings>;
 try {
-  httpAuth = readHttpAuthConfiguration(process.env);
+  httpAuth = readHttpAuthConfiguration(panelOwned ? { MCP_AUTH_TOKEN: process.env.MCP_AUTH_TOKEN } : process.env);
+  if (panelOwned && !/^[a-f0-9]{64}$/.test(httpAuth.authToken ?? "")) throw new Error("The local connector needs a bearer token.");
   admissionSettings = readHttpAdmissionSettings(process.env);
 } catch (error) {
   console.error("[zura-premiere-mcp] Refusing to start:", error instanceof Error ? error.message : error);
@@ -102,8 +106,15 @@ const oauthResourceServer = httpAuth.oauth ? new OAuthResourceServer(httpAuth.oa
 // avoids repeatedly opening the same JSON or SQLite store.
 const projectContextRepository = new ProjectContextRepository();
 const mediaWatchRegistry = new MediaWatchRegistry();
+// The hosted transport retains its existing CEP-only behavior. A local
+// connector may opt in to the same UXP bridge used by the stdio entrypoint.
+const uxpToken = panelOwned ? readEnvValue(process.env.PREMIERE_UXP_TOKEN) : undefined;
+const uxpBridge = uxpToken ? new UxpWebSocketBridge({
+  token: uxpToken,
+  port: process.env.PREMIERE_UXP_PORT ? parseInt(process.env.PREMIERE_UXP_PORT, 10) : undefined,
+}) : undefined;
 const mcpHandler = createMcpHandler(
-  () => createServer(bridgeOptions, { telemetry, contextRepository: projectContextRepository, mediaWatchRegistry }),
+  () => createServer(bridgeOptions, { telemetry, contextRepository: projectContextRepository, mediaWatchRegistry, uxpBridge }),
   {
     onerror: (error) => console.error("[zura-premiere-mcp] MCP handler error:", error),
   },
@@ -120,6 +131,10 @@ cleanupTempDir(bridgeOptions);
 // Each request gets its own transport+server instance (stateless per-request model)
 const httpServer = http.createServer(async (req, res) => {
   applyHttpSecurityHeaders(res);
+  if (panelOwned && (req.headers.host !== "127.0.0.1:" + PORT || req.headers.origin)) {
+    res.writeHead(403).end();
+    return;
+  }
   const pathname = getRequestPathname(req.url);
 
   if (!pathname) {
@@ -316,6 +331,9 @@ httpServer.keepAliveTimeout = admissionSettings.keepAliveTimeoutMs;
 httpServer.maxRequestsPerSocket = admissionSettings.maxRequestsPerSocket;
 
 httpServer.listen(PORT, HTTP_HOST, () => {
+  void uxpBridge?.start().catch(() => {
+    console.error("[zura-premiere-mcp] UXP bridge could not bind; CEP remains available.");
+  });
   console.error(`[zura-premiere-mcp] HTTP server listening on ${HTTP_HOST}:${PORT}`);
   console.error(`[zura-premiere-mcp] MCP endpoint: http://${HTTP_HOST}:${PORT}/mcp`);
   if (oauthResourceServer) {
@@ -327,9 +345,14 @@ httpServer.listen(PORT, HTTP_HOST, () => {
   }
 });
 
+let shuttingDown = false;
 async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.error(`[zura-premiere-mcp] ${signal} received, shutting down...`);
   httpServer.close();
+  if (panelOwned) httpServer.closeAllConnections();
+  if (uxpBridge) await uxpBridge.stop();
   await mcpHandler.close();
   await projectContextRepository.close();
   await telemetry.shutdown();
@@ -338,3 +361,8 @@ async function shutdown(signal: string) {
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+if (panelOwned) {
+  process.stdin.once("end", () => void shutdown("Connector closed"));
+  process.stdin.once("error", () => void shutdown("Connector pipe closed"));
+  process.stdin.resume();
+}
